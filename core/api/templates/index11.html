@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Realtime Intelligence Cockpit</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+
+        body {
+            background: radial-gradient(circle at 50% 0%, #1e293b 0%, #020617 85%);
+            color: #e2e8f0;
+            font-family: 'Cairo', 'Segoe UI', sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        body.rtl { direction: rtl; }
+
+        /* --- UTILS & BUTTONS --- */
+        .top-btn {
+            position: fixed;
+            z-index: 999;
+            padding: 8px 16px;
+            border-radius: 8px;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid #475569;
+            color: #94a3b8;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: 0.3s;
+            font-weight: 600;
+        }
+        .top-btn:hover { color: white; border-color: #38bdf8; box-shadow: 0 0 10px rgba(56,189,248,0.3); }
+        #langToggle { top: 20px; right: 20px; }
+        #viewToggle { top: 20px; right: 120px; }
+
+        /* --- GLASSMORPHISM CARDS --- */
+        .panel, .card {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            border-radius: 16px;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+        .card { padding: 20px; }
+        .card:hover { border-color: rgba(56, 189, 248, 0.3); box-shadow: 0 0 25px rgba(56, 189, 248, 0.15); }
+        .card h2 {
+            margin-bottom: 15px; color: #38bdf8; font-size: 0.95rem; letter-spacing: 1px;
+            text-transform: uppercase; border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+            padding-bottom: 10px; display: flex; align-items: center; gap: 10px;
+        }
+
+        /* --- HEADER --- */
+        .header { margin-bottom: 25px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; }
+        .logo-container { display: flex; align-items: center; gap: 15px; }
+        .logo-icon { width: 40px; height: 40px; fill: #38bdf8; filter: drop-shadow(0 0 10px rgba(56,189,248,0.6)); animation: spin 10s linear infinite; }
+        .system-banner { font-family: monospace; font-size: 14px; color: #22c55e; background: rgba(34, 197, 94, 0.1); padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(34, 197, 94, 0.3); margin-bottom: 5px; display: inline-block; }
+        .header h1 { font-size: 2rem; font-weight: 700; background: linear-gradient(90deg, #fff, #7dd3fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 0 0 30px rgba(56, 189, 248, 0.4); }
+
+        /* --- LAYOUT GRID --- */
+        .layout { display: grid; grid-template-columns: 350px 1fr 350px; gap: 24px; height: calc(100vh - 120px); }
+
+        /* --- INTERACTIVE FEED --- */
+        .feed-panel { height: 100%; padding: 20px; }
+        .feed { flex: 1; overflow-y: auto; padding-right: 5px; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        .feed-item {
+            background: rgba(30, 41, 59, 0.4);
+            padding: 14px; margin-bottom: 12px;
+            border-left: 3px solid #38bdf8; border-radius: 0 8px 8px 0;
+            font-size: 0.9rem; animation: slideIn 0.3s ease-out;
+            cursor: pointer; transition: 0.2s;
+        }
+        .feed-item:hover { background: #2b303c; }
+        .feed-meta { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; font-family: monospace; margin-bottom: 5px; }
+
+        /* --- METRICS & RISK --- */
+        .risk-box { padding: 25px; border-radius: 12px; text-align: center; font-size: 1.8rem; font-weight: 800; text-transform: uppercase; transition: 0.3s; background: rgba(0,0,0,0.3); border: 1px solid #334155; text-shadow: 0 0 20px currentColor; }
+        .risk-low { color: #4ade80; border-color: #4ade80; }
+        .risk-medium { color: #facc15; border-color: #facc15; }
+        .risk-high { color: #f97316; border-color: #f97316; }
+        .risk-critical { color: #ef4444; border-color: #ef4444; background: rgba(239, 68, 68, 0.1); box-shadow: 0 0 30px rgba(239,68,68,0.4); animation: pulse-red 1.5s infinite; }
+        .metric { font-size: 3rem; font-weight: 700; font-family: monospace; color: white; text-align: center; text-shadow: 0 0 15px rgba(255,255,255,0.3); }
+        .topic { color: #2dd4bf; font-size: 1.5rem; word-break: break-word; }
+
+        /* --- MAP VISIBILITY --- */
+        .map-wrapper { flex: 1; position: relative; border-radius: 12px; overflow: hidden; min-height: 300px; border: 1px solid rgba(56, 189, 248, 0.2); perspective: 1000px; }
+        #map { width: 100%; height: 100%; z-index: 1; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); transform-origin: 50% 50%; }
+        .map-3d { transform: rotateX(55deg) scale(1.4) translateY(-10%); }
+        .leaflet-layer { filter: contrast(1.1) saturate(1.2); }
+        .chart-container { position: relative; width: 100%; height: 250px; }
+
+        /* --- SATELLITE POPUP STYLES --- */
+        .cyber-popup .leaflet-popup-content-wrapper { background: #0f172a; border: 1px solid #38bdf8; border-radius: 4px; box-shadow: 0 0 15px rgba(56,189,248,0.3); }
+        .cyber-popup .leaflet-popup-tip { background: #38bdf8; }
+        .cyber-tooltip { background: #0f172a; border: 1px solid #38bdf8; color: white; font-family: monospace; }
+
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+    </style>
+</head>
+<body>
+
+    <button id="langToggle" class="top-btn">العربية</button>
+    <button id="viewToggle" class="top-btn">🛰 3D Mode</button>
+
+    <div class="header">
+        <div class="logo-container">
+            <svg class="logo-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 20C7.59 20 4 16.41 4 12C4 7.59 7.59 4 12 4C16.41 4 20 7.59 20 12C20 16.41 16.41 20 12 20ZM12 6C8.69 6 6 8.69 6 12C6 15.31 8.69 18 12 18C15.31 18 18 15.31 18 12C18 8.69 15.31 6 12 6ZM12 16C9.79 16 8 14.21 8 12C8 9.79 9.79 8 12 8C14.21 8 16 9.79 16 12C16 14.21 14.21 16 12 16Z"/><circle cx="12" cy="12" r="2" fill="#38bdf8"/></svg>
+            <div>
+                <div id="systemBanner" class="system-banner">CONNECTING...</div>
+                <h1 id="mainTitle">REALTIME INTEL COCKPIT</h1>
+            </div>
+        </div>
+    </div>
+
+    <div class="layout">
+        <div class="panel feed-panel">
+            <h2 id="feedTitle">🔥 Live Signals</h2>
+            <div class="feed" id="feed">
+                </div>
+            <div style="margin-top:20px;">
+                <div id="miniRiskBox" style="background:rgba(15,23,42,0.8); border:1px solid #334155; color:#94a3b8; padding:12px; border-radius:8px; text-align:center; font-size:0.9rem;">
+                    Awaiting Stream...
+                </div>
+
+                <div id="telemetryModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); z-index:9999; justify-content:center; align-items:center;">
+                    <div style="background:#1a1d24; color:#fff; padding:25px; border-radius:8px; width:500px; border: 1px solid #00ff66; box-shadow: 0 0 25px rgba(0,255,102,0.15);">
+                        <h3 style="margin-top:0; color:#00ff66; border-bottom:1px solid #333; padding-bottom:10px;">🛡️ Signal Intelligence Inspection Panel</h3>
+                        <p><strong>Database Tracking ID:</strong> <span id="modalId" style="color:#aaa;"></span></p>
+                        <p><strong>Captured Timestamp:</strong> <span id="modalTime" style="color:#aaa;"></span></p>
+                        <blockquote id="modalText" style="background:#0d0f13; padding:15px; border-left:3px solid #00ff66; margin:15px 0; font-size: 1.1rem; border-radius: 4px;"></blockquote>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                            <p><strong>Detected Dialect:</strong> <span id="modalDialect" style="color:#ffcc00; font-weight:bold;"></span></p>
+                            <p><strong>Sentiment Vector:</strong> <span id="modalSentiment" style="font-weight:bold;"></span></p>
+                        </div>
+                        <p><strong>Assigned Stream Cluster:</strong> <span id="modalCluster" style="color:#00e5ff; font-weight:bold;"></span></p>
+                        <button onclick="closeModal()" style="background:#ef4444; color:white; border:none; padding:10px 15px; border-radius:6px; cursor:pointer; font-weight:bold; width:100%; margin-top:20px; transition:0.2s;">Exit Diagnostic Inspection</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:24px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <div class="card">
+                    <h2 id="riskTitle">⚠ Threat Level</h2>
+                    <div id="riskBox" class="risk-box risk-low">LOW</div>
+                </div>
+                <div class="card">
+                    <h2 id="scoreTitle">🧠 Intel Score</h2>
+                    <div id="scoreBox" class="metric">0</div>
+                </div>
+            </div>
+            <div class="card map-wrapper" style="flex:1; padding:0;">
+                <h2 id="mapTitle" style="position:absolute; top:20px; left:20px; z-index:400; background:rgba(15,23,42,0.8); padding:8px 12px; border-radius:8px; backdrop-filter:blur(4px);">🌍 Activity Map</h2>
+                <div id="map"></div>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:24px;">
+            <div class="card">
+                <h2 id="topicTitle">🛰 Active Topic</h2>
+                <div id="topicBox" class="metric topic" style="font-size:1.8rem; margin-top:10px;">None</div>
+            </div>
+
+            <div class="card" style="padding: 15px;">
+                <h2 id="mediaTitle">📡 Live OSINT Broadcast</h2>
+
+                <div style="border-radius: 8px; overflow: hidden; border: 1px solid #334155; margin-bottom: 10px;">
+                    <iframe width="100%" height="180"
+                        src="https://www.youtube.com/embed/live_stream?channel=UCNye-wNBqNL5ZzHSJj3l8Bg&autoplay=1&mute=1"
+                        title="Live Open Source Intel"
+                        frameborder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowfullscreen>
+                    </iframe>
+                </div>
+
+                <div style="background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border: 1px solid #334155; display: flex; align-items: center; justify-content: space-between;">
+                    <span style="font-size: 0.85rem; color: #94a3b8;">📻 Global HF Radio Scanner</span>
+                    <audio controls style="height: 25px; width: 150px;">
+                        <source src="https://stream.live.vc.bbcmedia.co.uk/bbc_world_service" type="audio/mpeg">
+                        Your browser does not support the audio element.
+                    </audio>
+                </div>
+            </div>
+
+            <div class="card" style="flex:1;">
+                <h2 id="trendTitle">📈 Trend Velocity</h2>
+                <div class="chart-container"><canvas id="trendChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <script>
+        // 1. MAP INIT
+        const map = L.map('map', { center: [25.0, 45.0], zoom: 3, zoomControl: false, attributionControl: false });
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}').addTo(map);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', { pane: 'shadowPane' }).addTo(map);
+        const markersLayer = L.layerGroup().addTo(map);
+        let isFirstPoint = true;
+
+        // 2. 3D / 2D TOGGLE
+        let is3DMode = false;
+        document.getElementById("viewToggle").onclick = () => {
+            is3DMode = !is3DMode;
+            const mapEl = document.getElementById("map");
+            if (is3DMode) { mapEl.classList.add("map-3d"); document.getElementById("viewToggle").innerText = "🗺 2D Mode"; }
+            else { mapEl.classList.remove("map-3d"); document.getElementById("viewToggle").innerText = "🛰 3D Mode"; }
+        };
+
+        // 3. LANGUAGE
+        let currentLang = "en";
+        const translations = {
+            en: { toggle: "العربية", title: "REALTIME INTEL COCKPIT", feed: "🔥 Live Signals", risk: "⚠ Threat Level", score: "🧠 Intel Score", topic: "🛰 Active Topic", explanation: "🧠 AI Analysis", map: "🌍 Activity Map", trend: "📈 Trend Velocity" },
+            ar: { toggle: "English", title: "منصة التحليل المباشر", feed: "🔥 الإشارات الحية", risk: "⚠ مستوى التهديد", score: "🧠 مؤشر الذكاء", topic: "🛰 الموضوع النشط", explanation: "🧠 تحليل الذكاء الاصطناعي", map: "🌍 خريطة النشاط", trend: "📈 سرعة تغير الترند" }
+        };
+
+        document.getElementById("langToggle").onclick = () => {
+            currentLang = currentLang === "en" ? "ar" : "en";
+            const t = translations[currentLang];
+            document.body.classList.toggle("rtl");
+            const mapIds = { "langToggle": "toggle", "mainTitle": "title", "feedTitle": "feed", "riskTitle": "risk", "scoreTitle": "score", "topicTitle": "topic", "explanationTitle": "explanation", "mapTitle": "map", "trendTitle": "trend" };
+            for (const [id, key] of Object.entries(mapIds)) {
+                const el = document.getElementById(id);
+                if(el) el.innerText = t[key];
+            }
+        };
+
+        // 4. CHART
+        const ctx = document.getElementById("trendChart").getContext("2d");
+        const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+        gradient.addColorStop(0, 'rgba(34, 211, 238, 0.4)'); gradient.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        const trendChart = new Chart(ctx, {
+            type: "line",
+            data: { labels: Array(15).fill(""), datasets: [{ label: "Signal Strength", data: Array(15).fill(0), borderColor: "#22d3ee", borderWidth: 3, backgroundColor: gradient, pointBackgroundColor: "#ffffff", pointBorderColor: "#22d3ee", pointRadius: 4, pointHoverRadius: 7, tension: 0.4, fill: true }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: false, min: 0, max: 100 } }, animation: { duration: 0 } }
+        });
+
+        // 5. MAPPING LOGIC (Includes Interactive Satellite Popup)
+        function plotCoordinates(lat, lon, labelText, riskTier, cameraAction) {
+            if (!lat || !lon) return;
+            markersLayer.clearLayers();
+
+            let color = '#38bdf8';
+            if(riskTier === 'HIGH' || riskTier === 'CRITICAL') color = '#ef4444';
+            if(riskTier === 'MEDIUM') color = '#facc15';
+
+            // Outer pulse circle
+            L.circleMarker([lat, lon], { radius: 30, fillColor: color, color: 'transparent', fillOpacity: 0.2 }).addTo(markersLayer);
+
+            // Inner solid marker
+            const targetMarker = L.circleMarker([lat, lon], { radius: 8, fillColor: color, color: color, weight: 2, opacity: 1, fillOpacity: 0.8 })
+                .addTo(markersLayer)
+                .bindTooltip(labelText, {direction: 'top', className: 'cyber-tooltip'});
+
+            // Setup dynamic satellite mini-map
+            const miniMapId = `minimap-${Math.random().toString(36).substr(2, 9)}`;
+            const popupContent = `
+                <div style="background: #0f172a; padding: 5px; color: white; width: 260px; font-family: 'Cairo', sans-serif;">
+                    <h4 style="color: #38bdf8; margin-bottom: 3px; font-family: monospace; font-size: 0.9rem;">🛰️ SATELLITE INTEL</h4>
+                    <p style="font-size: 11px; color: #a7f3d0; margin-bottom: 8px; font-weight: bold;">${labelText}</p>
+                    <p style="font-size: 10px; color: #94a3b8; margin-bottom: 6px; font-family: monospace;">LAT/LON: ${lat.toFixed(4)}, ${lon.toFixed(4)}</p>
+                    <div id="${miniMapId}" style="height: 160px; background: #000; border: 1px solid #38bdf8; border-radius: 4px;"></div>
+                </div>
+            `;
+
+            targetMarker.bindPopup(popupContent, { className: 'cyber-popup' });
+
+            targetMarker.on('popupopen', function() {
+                setTimeout(() => {
+                    const container = document.getElementById(miniMapId);
+                    if (container && !container._leaflet_id) {
+                        const miniMap = L.map(miniMapId, {
+                            zoomControl: false, attributionControl: false, dragging: true, scrollWheelZoom: true
+                        }).setView([lat, lon], 16);
+
+                        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}').addTo(miniMap);
+                        L.circleMarker([lat, lon], { radius: 6, color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.9, weight: 2 }).addTo(miniMap);
+
+                        miniMap.invalidateSize();
+                    }
+                }, 120);
+            });
+
+            if (cameraAction === 'fly_to' || isFirstPoint) {
+                map.flyTo([lat, lon], 6, { duration: 2.5 });
+                isFirstPoint = false;
+            }
+        }
+
+        // 6. 🔥 INTERACTIVE UI LOGIC 🔥
+        function appendSignalToLiveFeed(signalData) {
+            const feed = document.getElementById("feed");
+            const item = document.createElement("div");
+            item.className = "feed-item";
+
+            const timeStr = signalData.timestamp ? signalData.timestamp.split(' ')[1] : new Date().toLocaleTimeString();
+            const riskLevel = (signalData.risk?.level || signalData.risk || "LOW").toUpperCase();
+            const textColor = (riskLevel === 'CRITICAL' || riskLevel === 'HIGH') ? '#ef4444' : '#e2e8f0';
+
+            item.innerHTML = `
+                <div class="feed-meta">
+                    <span>🆔 ${signalData.id || 'Live'}</span>
+                    <span>⏱️ ${timeStr}</span>
+                </div>
+                <div style="color:${textColor}">
+                    <strong>${signalData.topic || "SIGNAL"}</strong>: ${signalData.text || "Data received"}
+                </div>
+            `;
+
+            if (signalData.id) {
+                item.onclick = () => inspectSignalTelemetry(signalData.id);
+            }
+
+            feed.prepend(item);
+            if (feed.children.length > 20) feed.removeChild(feed.lastChild);
+        }
+
+        function inspectSignalTelemetry(id) {
+            fetch(`/api/signals/${id}`)
+                .then(res => {
+                    if (!res.ok) throw new Error("Could not fetch signal details");
+                    return res.json();
+                })
+                .then(data => {
+                    document.getElementById("modalId").innerText = data.id;
+                    document.getElementById("modalTime").innerText = data.timestamp;
+                    document.getElementById("modalText").innerText = data.text;
+                    document.getElementById("modalDialect").innerText = data.dialect;
+                    document.getElementById("modalCluster").innerText = data.cluster;
+
+                    const sentEl = document.getElementById("modalSentiment");
+                    sentEl.innerText = data.sentiment;
+                    if(data.sentiment === "NEGATIVE") sentEl.style.color = "#ef4444";
+                    else if(data.sentiment === "POSITIVE") sentEl.style.color = "#4ade80";
+                    else sentEl.style.color = "#aaaaaa";
+
+                    document.getElementById("telemetryModal").style.display = "flex";
+                })
+                .catch(err => alert("Inspection Error: Ensure backend Postgres connection is running."));
+        }
+
+        function closeModal() {
+            document.getElementById("telemetryModal").style.display = "none";
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            fetch('/api/signals')
+                .then(res => res.json())
+                .then(records => {
+                    records.reverse().forEach(record => {
+                        appendSignalToLiveFeed(record);
+                    });
+                }).catch(e => console.log("No historical DB data found, starting clean."));
+        });
+
+        // 7. WEBSOCKET LOGIC
+        function connectWebSocket() {
+            const wsUrl = window.location.host
+                ? (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host + '/ws'
+                : 'ws://127.0.0.1:8000/ws';
+
+            const ws = new WebSocket(wsUrl);
+
+            ws.onopen = () => {
+                const banner = document.getElementById("systemBanner");
+                banner.innerText = "● SYSTEM ONLINE";
+                banner.style.color = "#4ade80"; banner.style.borderColor = "#4ade80"; banner.style.background = "rgba(74, 222, 128, 0.1)";
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === "heartbeat") return;
+
+                    const riskLevel = (data.risk?.level || data.risk || "LOW").toUpperCase();
+                    const score = parseFloat(data.score || 50);
+
+                    // Add to interactive feed
+                    appendSignalToLiveFeed({
+                        id: data.id,
+                        timestamp: data.timestamp,
+                        topic: data.topic,
+                        text: data.text,
+                        risk: riskLevel
+                    });
+
+                    // Stats Update
+                    document.getElementById("scoreBox").innerText = Math.round(score);
+                    document.getElementById("topicBox").innerText = data.topic || "Unknown";
+
+                    // Risk Box UI Update
+                    const riskBox = document.getElementById("riskBox");
+                    riskBox.innerText = riskLevel;
+                    riskBox.classList.remove('risk-low', 'risk-medium', 'risk-high', 'risk-critical');
+                    if (riskLevel === 'CRITICAL') riskBox.classList.add('risk-critical');
+                    else if (riskLevel === 'HIGH') riskBox.classList.add('risk-high');
+                    else if (riskLevel === 'MEDIUM') riskBox.classList.add('risk-medium');
+                    else riskBox.classList.add('risk-low');
+
+                    document.getElementById("miniRiskBox").innerText = `STATUS: ${riskLevel} (${Math.round(score)}%)`;
+
+                    // Trigger integrated Map Coordinates function
+                    plotCoordinates(data.latitude, data.longitude, data.location || data.topic, riskLevel, data.camera_action || 'static');
+
+                    // Chart Update
+                    const timeStr = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+                    trendChart.data.labels.push(timeStr);
+                    trendChart.data.datasets[0].data.push(score);
+                    if (trendChart.data.labels.length > 20) { trendChart.data.labels.shift(); trendChart.data.datasets[0].data.shift(); }
+                    trendChart.update('none');
+
+                } catch (err) { console.error("Data Error:", err); }
+            };
+
+            ws.onclose = () => {
+                const banner = document.getElementById("systemBanner");
+                banner.innerText = "⚠ RECONNECTING...";
+                banner.style.color = "#ef4444";
+                setTimeout(connectWebSocket, 3000);
+            };
+        }
+
+        connectWebSocket();
+    </script>
+</body>
+</html>

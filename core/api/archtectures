@@ -1,0 +1,15 @@
+trends/
+├── core/
+│   ├── api/
+│   │   ├── app.py             <-- Your true FastAPI App
+│   │   └── templates/
+│   │       └── index.html     <-- Your active frontend cockpit
+│   ├── intelligence/
+│   │   └── signal_bus.py
+│   └── ... (other processing modules)
+├── alerts/
+│   └── email_alerts.py        <-- Automated report module
+├── data/
+│   └── exports/               <-- Where your generated CSV files live
+├── live_intel.json            <-- 🌟 Your live shared state file is written HERE
+└── main.py                    <-- Your background streaming engine

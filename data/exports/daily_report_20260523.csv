@@ -1,0 +1,2 @@
+Timestamp,Topic,Processed Text,Sentiment,Trend Score,Risk Level,Prediction
+2026-05-23 06:13:58,security,Automated system baseline cron snapshot.,Evaluated,2,NONE,STABLE

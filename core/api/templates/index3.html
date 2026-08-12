@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Realtime Intelligence Cockpit</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    background:
+    radial-gradient(circle at top,#1e293b 0%,#020617 70%);
+    color:#e2e8f0;
+    font-family:'Cairo',sans-serif;
+    overflow:hidden;
+    height:100vh;
+}
+
+button{
+    cursor:pointer;
+}
+
+.layout{
+    display:grid;
+    grid-template-columns:320px 1fr 360px;
+    gap:20px;
+    padding:20px;
+    height:100vh;
+}
+
+.panel{
+    background:rgba(15,23,42,.72);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;
+    backdrop-filter:blur(14px);
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+}
+
+.header{
+    padding:16px 20px;
+    border-bottom:1px solid rgba(255,255,255,.06);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+
+.title{
+    font-size:1.4rem;
+    font-weight:700;
+    color:#7dd3fc;
+}
+
+.status{
+    color:#4ade80;
+    font-family:monospace;
+    font-size:.85rem;
+}
+
+.feed{
+    overflow-y:auto;
+    padding:14px;
+    flex:1;
+}
+
+.feed-item{
+    background:rgba(30,41,59,.55);
+    border-left:4px solid #38bdf8;
+    border-radius:10px;
+    padding:12px;
+    margin-bottom:12px;
+    transition:.25s;
+}
+
+.feed-item:hover{
+    background:#273449;
+}
+
+.feed-meta{
+    display:flex;
+    justify-content:space-between;
+    font-size:.72rem;
+    color:#94a3b8;
+    margin-bottom:6px;
+}
+
+.metric-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:20px;
+    margin-bottom:20px;
+}
+
+.metric-card{
+    background:rgba(15,23,42,.72);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;
+    padding:24px;
+    text-align:center;
+}
+
+.metric-title{
+    font-size:.85rem;
+    color:#94a3b8;
+    margin-bottom:12px;
+}
+
+.metric-value{
+    font-size:2.6rem;
+    font-weight:700;
+}
+
+#riskBox.low{
+    color:#4ade80;
+}
+
+#riskBox.medium{
+    color:#facc15;
+}
+
+#riskBox.high{
+    color:#f97316;
+}
+
+#riskBox.critical{
+    color:#ef4444;
+}
+
+.map-panel{
+    flex:1;
+    overflow:hidden;
+    border-radius:18px;
+    border:1px solid rgba(255,255,255,.08);
+    position:relative;
+}
+
+#map{
+    width:100%;
+    height:100%;
+}
+
+.right-stack{
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+}
+
+.broadcast{
+    background:rgba(15,23,42,.72);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;
+    padding:16px;
+}
+
+.section-title{
+    color:#38bdf8;
+    margin-bottom:12px;
+    font-size:.95rem;
+    font-weight:700;
+}
+
+.video-wrapper{
+    position:relative;
+    overflow:hidden;
+    border-radius:12px;
+    background:#000;
+    border:1px solid #334155;
+}
+
+.video-status{
+    position:absolute;
+    top:10px;
+    left:10px;
+    z-index:10;
+    background:rgba(0,0,0,.7);
+    color:#4ade80;
+    padding:5px 8px;
+    border-radius:6px;
+    font-size:.7rem;
+    font-family:monospace;
+}
+
+video{
+    width:100%;
+    height:210px;
+    object-fit:cover;
+}
+
+.chart-box{
+    background:rgba(15,23,42,.72);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;
+    padding:20px;
+    flex:1;
+}
+
+#trendChart{
+    width:100%;
+    height:250px !important;
+}
+
+.topic-box{
+    background:rgba(15,23,42,.72);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;
+    padding:24px;
+}
+
+.topic{
+    font-size:1.7rem;
+    color:#2dd4bf;
+    margin-top:10px;
+    font-weight:700;
+}
+
+::-webkit-scrollbar{
+    width:6px;
+}
+
+::-webkit-scrollbar-thumb{
+    background:#334155;
+    border-radius:4px;
+}
+
+@media(max-width:1200px){
+
+    body{
+        overflow:auto;
+    }
+
+    .layout{
+        grid-template-columns:1fr;
+        height:auto;
+    }
+
+    .map-panel{
+        height:500px;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- LEFT -->
+    <div class="panel">
+
+        <div class="header">
+            <div class="title">🔥 Live Signals</div>
+            <div id="systemStatus" class="status">CONNECTING...</div>
+        </div>
+
+        <div id="feed" class="feed"></div>
+
+    </div>
+
+    <!-- CENTER -->
+    <div style="display:flex;flex-direction:column;">
+
+        <div class="metric-grid">
+
+            <div class="metric-card">
+                <div class="metric-title">Threat Level</div>
+                <div id="riskBox" class="metric-value low">LOW</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">Intel Score</div>
+                <div id="scoreBox" class="metric-value">0</div>
+            </div>
+
+        </div>
+
+        <div class="map-panel">
+            <div id="map"></div>
+        </div>
+
+    </div>
+
+    <!-- RIGHT -->
+    <div class="right-stack">
+
+        <div class="topic-box">
+            <div class="section-title">🛰 Active Topic</div>
+            <div id="topicBox" class="topic">Awaiting Stream...</div>
+        </div>
+
+        <div class="broadcast">
+
+            <div class="section-title">
+                📡 Live OSINT Broadcast
+            </div>
+
+            <div class="video-wrapper">
+
+                <div id="videoStatus" class="video-status">
+                    CONNECTING...
+                </div>
+
+                <video
+                    id="liveVideo"
+                    controls
+                    autoplay
+                    muted
+                    playsinline>
+                </video>
+
+            </div>
+
+        </div>
+
+        <div class="chart-box">
+
+            <div class="section-title">
+                📈 Trend Velocity
+            </div>
+
+            <canvas id="trendChart"></canvas>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+/* =========================
+   MAP
+========================= */
+
+const map = L.map('map',{
+    zoomControl:false,
+    attributionControl:false
+}).setView([26,30],3);
+
+L.tileLayer(
+'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+).addTo(map);
+
+const markerLayer = L.layerGroup().addTo(map);
+
+/* =========================
+   CHART
+========================= */
+
+const ctx = document.getElementById('trendChart');
+
+const trendChart = new Chart(ctx,{
+    type:'line',
+    data:{
+        labels:[],
+        datasets:[{
+            data:[],
+            borderColor:'#22d3ee',
+            borderWidth:2,
+            tension:.4,
+            fill:false
+        }]
+    },
+    options:{
+        responsive:true,
+        plugins:{
+            legend:{display:false}
+        },
+        scales:{
+            x:{display:false},
+            y:{
+                min:0,
+                max:100,
+                ticks:{color:'#94a3b8'}
+            }
+        }
+    }
+});
+
+/* =========================
+   VIDEO STREAM
+========================= */
+
+const video = document.getElementById('liveVideo');
+const videoStatus = document.getElementById('videoStatus');
+
+/* Stable test stream */
+const streamUrl =
+'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
+
+function setVideoStatus(text,color='#4ade80'){
+    videoStatus.innerText=text;
+    videoStatus.style.color=color;
+}
+
+if(Hls.isSupported()){
+
+    const hls = new Hls({
+        lowLatencyMode:true,
+        enableWorker:true
+    });
+
+    hls.loadSource(streamUrl);
+    hls.attachMedia(video);
+
+    hls.on(Hls.Events.MANIFEST_PARSED,function(){
+
+        setVideoStatus('● LIVE');
+
+        video.play().catch(()=>{
+            setVideoStatus('CLICK TO PLAY','#facc15');
+        });
+    });
+
+    hls.on(Hls.Events.ERROR,function(event,data){
+
+        console.error(data);
+
+        if(data.fatal){
+
+            switch(data.type){
+
+                case Hls.ErrorTypes.NETWORK_ERROR:
+                    setVideoStatus('NETWORK ERROR','#ef4444');
+                    hls.startLoad();
+                    break;
+
+                case Hls.ErrorTypes.MEDIA_ERROR:
+                    setVideoStatus('RECOVERING','#f97316');
+                    hls.recoverMediaError();
+                    break;
+
+                default:
+                    setVideoStatus('STREAM OFFLINE','#ef4444');
+                    hls.destroy();
+                    break;
+            }
+        }
+    });
+
+}else if(video.canPlayType('application/vnd.apple.mpegurl')){
+
+    video.src=streamUrl;
+
+}else{
+
+    setVideoStatus('HLS UNSUPPORTED','#ef4444');
+}
+
+/* =========================
+   FEED
+========================= */
+
+function appendFeed(data){
+
+    const feed=document.getElementById('feed');
+
+    const div=document.createElement('div');
+
+    div.className='feed-item';
+
+    div.innerHTML=`
+        <div class="feed-meta">
+            <span>${data.topic || 'INTEL'}</span>
+            <span>${new Date().toLocaleTimeString()}</span>
+        </div>
+
+        <div>${data.text || 'Incoming intelligence...'}</div>
+    `;
+
+    feed.prepend(div);
+
+    while(feed.children.length>25){
+        feed.removeChild(feed.lastChild);
+    }
+}
+
+/* =========================
+   MAP PLOT
+========================= */
+
+function plot(lat,lon,label,risk){
+
+    if(!lat || !lon) return;
+
+    markerLayer.clearLayers();
+
+    let color='#38bdf8';
+
+    if(risk==='HIGH') color='#f97316';
+    if(risk==='CRITICAL') color='#ef4444';
+
+    L.circleMarker([lat,lon],{
+        radius:10,
+        color,
+        fillColor:color,
+        fillOpacity:.8
+    })
+    .bindPopup(label)
+    .addTo(markerLayer);
+
+    map.flyTo([lat,lon],5,{
+        duration:2
+    });
+}
+
+/* =========================
+   WEBSOCKET
+========================= */
+
+function connectWS(){
+
+    const protocol =
+    location.protocol==='https:' ? 'wss://' : 'ws://';
+
+    const ws =
+    new WebSocket(protocol + location.host + '/ws');
+
+    ws.onopen=()=>{
+
+        document.getElementById('systemStatus')
+        .innerText='● SYSTEM ONLINE';
+    };
+
+    ws.onmessage=(event)=>{
+
+        try{
+
+            const data=JSON.parse(event.data);
+
+            if(data.type==='heartbeat') return;
+
+            appendFeed(data);
+
+            document.getElementById('topicBox')
+            .innerText=data.topic || 'Unknown';
+
+            document.getElementById('scoreBox')
+            .innerText=Math.round(data.score || 0);
+
+            const risk =
+            (data.risk?.level || data.risk || 'LOW')
+            .toUpperCase();
+
+            const riskBox =
+            document.getElementById('riskBox');
+
+            riskBox.innerText=risk;
+
+            riskBox.className='metric-value';
+
+            if(risk==='LOW')
+                riskBox.classList.add('low');
+
+            else if(risk==='MEDIUM')
+                riskBox.classList.add('medium');
+
+            else if(risk==='HIGH')
+                riskBox.classList.add('high');
+
+            else
+                riskBox.classList.add('critical');
+
+            plot(
+                data.latitude,
+                data.longitude,
+                data.location || data.topic,
+                risk
+            );
+
+            trendChart.data.labels.push('');
+
+            trendChart.data.datasets[0].data.push(
+                data.score || 0
+            );
+
+            if(trendChart.data.labels.length>20){
+
+                trendChart.data.labels.shift();
+
+                trendChart.data.datasets[0]
+                .data.shift();
+            }
+
+            trendChart.update();
+
+        }catch(err){
+
+            console.error(err);
+        }
+    };
+
+    ws.onclose=()=>{
+
+        document.getElementById('systemStatus')
+        .innerText='RECONNECTING...';
+
+        setTimeout(connectWS,3000);
+    };
+}
+
+connectWS();
+
+</script>
+
+</body>
+</html>
